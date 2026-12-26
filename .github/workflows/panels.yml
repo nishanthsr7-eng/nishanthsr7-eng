@@ -43,9 +43,8 @@ jobs:
           import json, os, pathlib, urllib.request
 
           files = sorted(pathlib.Path("dist").glob("*.svg"))
-          assert len(files) == 4, (
-              "expected 4 files (contribution-calendar, activity-graph, habits, repo-stats), "
-              "found %d" % len(files))
+          names = [f.name for f in files]
+          assert names == ["contributions.svg", "stats.svg"], "unexpected files: %s" % names
 
           headers = {"Authorization": "Bearer " + os.environ["GH_TOKEN"],
                      "Accept": "application/vnd.github+json",
@@ -53,28 +52,10 @@ jobs:
                      "User-Agent": "profile-panels"}
           gist_url = "https://api.github.com/gists/" + os.environ["GIST_ID"]
 
-          # GitHub 422s a PATCH that nulls out a filename the gist doesn't
-          # currently have, so fetch what actually exists before asking to
-          # delete anything.
-          with urllib.request.urlopen(
-                  urllib.request.Request(gist_url, headers=headers), timeout=30) as r:
-              existing = set(json.load(r)["files"])
-
           payload = {"files": {f.name: {"content": f.read_text(encoding="utf8")}
                                for f in files}}
           for f in files:
               print("  %-22s %7d bytes" % (f.name, f.stat().st_size))
-
-          # One-time cleanup: drop files left over from earlier designs (the
-          # four original per-panel files, one unified metrics.svg, then the
-          # stats.svg panel later replaced by habits.svg) — but only the ones
-          # that are actually still there.
-          stale = {"panel-overview.svg", "panel-calendar.svg", "panel-stack.svg",
-                   "panel-signals.svg", "metrics.svg", "stats.svg"} & existing
-          for name in stale:
-              payload["files"][name] = None
-          if stale:
-              print("removing stale:", ", ".join(sorted(stale)))
 
           req = urllib.request.Request(
               gist_url, data=json.dumps(payload).encode(), method="PATCH", headers=headers)
