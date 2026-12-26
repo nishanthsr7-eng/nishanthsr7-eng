@@ -1,23 +1,13 @@
 <div align="center">
 
-<img width="100%" alt="Nishanth S — identity card" src="https://raw.githubusercontent.com/nishanthsr7-eng/nishanthsr7-eng/main/assets/id-card.svg">
-
+<img width="100%" alt="Nishanth S, ML Engineer and Creative Developer, Bengaluru, India" src="https://raw.githubusercontent.com/nishanthsr7-eng/nishanthsr7-eng/main/assets/opening.svg">
 <br>
-
-<img width="57%" align="middle" alt="Contribution calendar — last 3 months" src="https://gist.githubusercontent.com/nishanthsr7-eng/ad81df052c511fdf3161c25469d415e9/raw/contribution-calendar.svg?v=9">&nbsp;&nbsp;<img width="41%" align="middle" alt="Activity, last 3 months" src="https://gist.githubusercontent.com/nishanthsr7-eng/ad81df052c511fdf3161c25469d415e9/raw/activity-graph.svg?v=9">
-
+<img width="100%" alt="Contributions in the last 6 months" src="https://gist.githubusercontent.com/nishanthsr7-eng/ad81df052c511fdf3161c25469d415e9/raw/contributions.svg?v=1">
 <br>
-
-<i>“It’s not about whether I can or not. I’m gonna do it because I want to.”</i>
+<img width="100%" alt="It’s not about whether I can or not. I’m gonna do it because I want to." src="https://raw.githubusercontent.com/nishanthsr7-eng/nishanthsr7-eng/main/assets/quote.svg">
 <br>
-<sub>- Mugiwara Luffy</sub>
-<br><br>
-<a href="https://www.linkedin.com/in/nishanth-sr" target="_blank">LinkedIn</a> &nbsp;·&nbsp;
-<a href="https://www.instagram.com/_ns_nishanth_?igsi=cmV2Y3EyYzQwcDVi" target="_blank">Instagram</a> &nbsp;·&nbsp;
-<a href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to=nishanth.sr.7@gmail.com" target="_blank">Email</a>
-
+<a href="https://www.linkedin.com/in/nishanth-sr"><img width="100%" alt="Let’s build something. LinkedIn" src="https://raw.githubusercontent.com/nishanthsr7-eng/nishanthsr7-eng/main/assets/lets-build.svg"></a>
 <br>
-
-<img width="37%" align="middle" alt="Repository stats" src="https://gist.githubusercontent.com/nishanthsr7-eng/ad81df052c511fdf3161c25469d415e9/raw/repo-stats.svg?v=5"><img width="25%" align="middle" alt="" src="https://raw.githubusercontent.com/nishanthsr7-eng/nishanthsr7-eng/main/assets/outro.png"><img width="37%" align="middle" alt="Recent coding habits" src="https://gist.githubusercontent.com/nishanthsr7-eng/ad81df052c511fdf3161c25469d415e9/raw/habits.svg?v=5">
+<img width="100%" alt="GitHub stats, streaks and recently pushed repositories" src="https://gist.githubusercontent.com/nishanthsr7-eng/ad81df052c511fdf3161c25469d415e9/raw/stats.svg?v=1">
 
 </div>
