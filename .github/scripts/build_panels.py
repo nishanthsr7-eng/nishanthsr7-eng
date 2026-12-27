@@ -275,31 +275,73 @@ def _svg(top, height, label, css, body):
 
 # ── opening and contributions ─────────────────────────────────────────────────
 
-def _opening():
+def _opening(samples):
     """Name card: the name as wide as the card, with the figure sitting in front
     of it. Its foot hangs down into the empty corner of the graph, which is why
     both share one picture. The letters are outlines of the page's own font
-    (parts/name-letters.svg) and fade in together; the lines behind them are a picture."""
+    (parts/name-letters.svg); the lines behind them are a picture.
+
+    The outlines draw themselves, then the letters turn solid one after another
+    and grow their depth."""
     def line(y, size, weight, colour, delay, s):
-        return ('<text class="in" style="animation-delay:%ss" x="40" y="%d" font-size="%s" font-weight="%d" '
+        return ('<text class="in" style="animation-delay:%.2fs" x="40" y="%d" font-size="%s" font-weight="%d" '
                 'fill="%s" letter-spacing=".2">%s</text>' % (delay, y, size, weight, colour, s))
     letters = re.search(r"<svg[^>]*>(.*)</svg>", (PARTS / "name-letters.svg").read_text(encoding="utf8"), re.S)[1]
+    letters = letters.replace('<path id="g', '<path pathLength="100" id="g')
+    outlines = []
+
+    def build(m):
+        """One letter: its face first, then its side in four steps, nearest first."""
+        i, place, uses = int(m[2]), m[1], re.findall(r"<use [^>]*/>", m[0])
+        start = SOLID + .06 + i * .085
+        outlines.append('<g %s><use class="ol" style="animation-delay:%.2fs" href="#g%d" fill="none" stroke="%s" '
+                        'stroke-width="1.6"/></g>' % (place, SOLID - .8 + i * .06, i, WHITE))
+        parts = [uses[k:k + 3] for k in range(0, len(uses) - 1, 3)]
+        return "<g %s>%s%s</g>" % (place, "".join(
+            '<g class="on" style="animation-delay:%.2fs">%s</g>' % (start + .08 + (len(parts) - k) * .07, "".join(part))
+            for k, part in enumerate(parts)), '<g class="on" style="animation-delay:%.2fs">%s</g>' % (start, uses[-1]))
+    letters = re.sub(r'<g><g (transform="[^"]*")><use href="#g(\d)".*?</g></g>', build, letters)
+    letters += "".join(outlines)
+
+    # Browsers prepare each kind of shape the first time it is painted, which would
+    # stall the motion. So one of each is painted during the still half second at the
+    # start: solid behind the picture of the card, and once more all but clear.
+    place = re.search(r'transform="[^"]*"', letters)[0]
+    samples = "<g %s>%s</g>%s" % (place, "".join(
+        '<use href="#g%d" x="4" y="3" fill="#5c5f63"/><use href="#g%d" fill="url(#l)"/>'
+        '<use href="#g%d" fill="none" stroke="%s" stroke-width="1.6" stroke-dasharray="100" stroke-dashoffset="50"/>'
+        % (i, i, i, WHITE) for i in (0, 2, 4)), samples)
+    warm = '<g class="ws">%s</g>' % samples
+    clear = "".join('<g class="wm">%s</g>' % part for part in re.findall(r"<(?:use|path|ellipse)[^>]*/>", samples))
+    clear = "<g %s>%s</g>" % (place, clear)
     return (
         '<clipPath id="card"><rect x="1" y="70" width="878" height="246" rx="16"/></clipPath>'
-        '<g clip-path="url(#card)"><image y="70" width="880" height="246" href="data:image/webp;base64,%s"/>'
-        '<g class="in" style="animation-delay:.3s">%s</g></g>'
+        '<g clip-path="url(#card)">%s<image y="70" width="880" height="246" href="data:image/webp;base64,%s"/>'
+        '%s</g>'
         '<rect x="1" y="70" width="878" height="246" rx="16" fill="none" stroke="%s" stroke-width="1.4"/>'
         '<image x="458.9" y="-20.5" width="326.9" height="490.3" href="data:image/webp;base64,%s"/>'
-        % (_embed("name-lines.webp"), letters, LINE, _embed("opening-figure.webp"))
-        + line(266, 20, 500, WHITE, .5, 'ML Engineer<tspan dx="10" fill="%s">\u00b7</tspan>'
+        % (warm, _embed("name-lines.webp"), letters + clear, LINE, _embed("opening-figure.webp"))
+        + line(266, 20, 500, WHITE, SOLID + .45, 'ML Engineer<tspan dx="10" fill="%s">\u00b7</tspan>'
                '<tspan dx="10">Creative Developer</tspan>' % DIM)
-        + line(293, 15, 400, MUTED, .5, "Bengaluru, India"))
+        + line(293, 15, 400, MUTED, SOLID + .6, "Bengaluru, India"))
 
 
 # Block colour by contributions that day: two greys, the page's pink
 # from 25 on. Height shows the rest.
 SHADES = [(1, _mix(WHITE, BG, .34)), (6, _mix(WHITE, BG, .78)), (25, ROSE)]
-BANDS = 6              # groups the blocks fade in by
+SOLID = 1.35           # when the first letter turns solid, in seconds; the rest follows it
+OPENING = (
+    ".ol{opacity:0;stroke-dasharray:100;animation:ol 2.4s ease-in-out both}"
+    "@keyframes ol{0%{opacity:1;stroke-dashoffset:100}48%{opacity:1;stroke-dashoffset:0}75%{opacity:1;stroke-dashoffset:0}100%{opacity:0;stroke-dashoffset:0}}"
+    # quick, but running on for a second: a change shorter than a frame can be missed
+    ".on{animation:on 1s linear both}@keyframes on{from{opacity:0}7%,to{opacity:1}}"
+    ".dr{animation:dr .62s both}"
+    "@keyframes dr{0%{opacity:0;transform:translateY(-54px);animation-timing-function:cubic-bezier(.5,0,.9,.6)}"
+    "20%{opacity:1}55%{transform:none;animation-timing-function:ease-out}"
+    "75%{transform:translateY(-5px);animation-timing-function:ease-in}100%{transform:none}}"
+    ".wm{opacity:0;animation:wm .5s linear}@keyframes wm{from,to{opacity:.003}}"
+    ".ws{opacity:0;animation:ws .5s linear}@keyframes ws{from,to{opacity:1}}")
+
 FLOOR = _mix(WHITE, BG, .065)
 BODY = "#1b2028"
 
@@ -307,9 +349,9 @@ BODY = "#1b2028"
 def build_profile(d):
     """The opening, then six months as isometric blocks, one per day.
 
-    Browsers redraw the whole picture for every frame, about 30 times a second.
-    Thin edges shimmer when they slide at that rate, so nothing slides: a few
-    large groups fade in, back to front, and then the picture is still."""
+    The blocks drop in as one wave, a diagonal at a time, and the days in pink
+    land last. Browsers redraw the whole picture for every frame, about 30 times
+    a second, so what moves is short, moves as whole groups, and then rests."""
     end = max(d["days"])
     y, m = (end.year, end.month - 5) if end.month > 5 else (end.year - 1, end.month + 7)
     start = dt.date(y, m, 1)
@@ -330,8 +372,11 @@ def build_profile(d):
         return left + 7 * hw + (col - row) * hw, 366 + (col + row + 1) * hh
 
     floor, months = [], []
-    bands = [[] for _ in range(BANDS)]                    # back to front, so the order of drawing stays right
-    last = max(c[0] + c[1] for c in cells) + 1
+    drops = []                                            # [diagonal or None for a pink day, delay, blocks]
+    landed = SOLID + 2.1                                  # the wave starts, crosses the graph, and settles
+    last = max(c[0] + c[1] for c in cells) or 1
+    pink = sorted((c for c in cells if c[3] >= SHADES[-1][0]), key=lambda c: -c[3])[:4]
+    pink.sort(key=lambda c: c[0] + c[1])
     for col, row, day, _ in cells:
         x, y = centre(col, row)
         floor.append(_poly([(x, y - q), (x + w, y), (x, y + q), (x - w, y)]))
@@ -347,7 +392,12 @@ def build_profile(d):
         h = min(h, y - q - 326)                           # keep the first weeks clear of the card
         colour = [c for least, c in SHADES if v >= least][-1]
         tone = [c for _, c in SHADES].index(colour)
-        band = bands[(col + row) * BANDS // last]
+        star = next((i for i, c in enumerate(pink) if c[:2] == (col, row)), None)
+        if star is not None:
+            drops.append([None, landed + star * .16, []])
+        elif not drops or drops[-1][0] != col + row:
+            drops.append([col + row, SOLID + .45 + (col + row) / last * 1.3, []])
+        band = drops[-1][2]
         if tone:                                          # brighter days cast a soft light around their top
             band.append('<ellipse cx="%.1f" cy="%.1f" rx="%.1f" ry="%.1f" fill="url(#halo%d)"/>'
                         % (x, y - h, w * 1.45, q * 1.8, tone))
@@ -360,14 +410,17 @@ def build_profile(d):
     tops = "".join('<radialGradient id="top%d"><stop offset="0" stop-color="%s"/><stop offset="1" stop-color="%s"/></radialGradient>'
                    '<radialGradient id="halo%d"><stop offset="0" stop-color="%s" stop-opacity="%s"/><stop offset="1" stop-color="%s" stop-opacity="0"/></radialGradient>'
                    % (i, c, _mix(c, BODY, .72 if i == 2 else .55), i, c, ".34" if i == 2 else ".15", c) for i, (_, c) in enumerate(SHADES))
+    # one block of each colour, moved up behind the name card
+    first = drops[:1] + [d for d in drops if "#top1)" in "".join(d[2])][:1] + [d for d in drops if d[0] is None][:1]
+    samples = '<g transform="translate(0 -230)">%s</g>' % "".join("".join(d[2]) for d in first)
     label = "%d contributions in the last 6 months, on %d days" % (
         sum(c[3] for c in cells), sum(1 for c in cells if c[3]))
     label = "Nishanth S, ML Engineer and Creative Developer, Bengaluru, India. " + label
-    return _svg(3, 695, label, "", "<defs>%s</defs>" % tops + _opening()
+    return _svg(3, 695, label, OPENING, "<defs>%s</defs>" % tops + _opening(samples)
                 + '<path d="%s" fill="%s"/>' % ("".join(floor), FLOOR)
                 + "".join(months) + "".join(
-                    '<g class="in" style="animation-delay:%.2fs">%s</g>' % (.35 + i * .1, "".join(band))
-                    for i, band in enumerate(bands)))
+                    '<g class="dr" style="animation-delay:%.2fs">%s</g>' % (delay, "".join(blocks))
+                    for _, delay, blocks in drops))
 
 
 # ── hours and languages ───────────────────────────────────────────────────────
@@ -388,14 +441,16 @@ def _hours(hours, y):
     out = [_text(40, y + 22, 17, "Through the day", WHITE, 600),
            _text(40, y + 42, 13, "Each block is %s, India time"
                  % ("one commit" if per == 1 else "%d commits" % per), DIM)]
+    layers = [{} for _ in range(-(-peak // per))]         # stacked up one layer after another
     for h, n in enumerate(hours):
-        if not n:
-            continue
         x = centre(h) - wide / 2
         colour = ROSE if n == peak else SHADES[1][1] if n >= peak / 2 else SHADES[0][1]
-        out.append('<path d="%s" fill="%s"/>' % ("".join(
-            "M%.1f %.1fh%dl-1 %.1fh-%dz" % (x + 1, base - (i + 1) * step + 1.2, wide, step - 1.2, wide)
-            for i in range(-(-n // per))), colour))
+        for i in range(-(-n // per)):
+            layers[i].setdefault(colour, []).append("M%.1f %.1fh%dl-1 %.1fh-%dz" % (
+                x + 1, base - (i + 1) * step + 1.2, wide, step - 1.2, wide))
+    for i, layer in enumerate(layers):
+        out.append('<g class="on" style="animation-delay:%.2fs">%s</g>' % (.4 + i * .055, "".join(
+            '<path d="%s" fill="%s"/>' % ("".join(blocks), colour) for colour, blocks in layer.items())))
     for h in sorted({h for h in (0, 4, 8, 12, 16, 20, 23) if abs(h - first) > 1} | {first}):
         out.append(_text(centre(h), base + 20, 12, clock(h), WHITE if h == first else DIM,
                          600 if h == first else 400, "middle"))
@@ -422,13 +477,13 @@ def _languages(sizes, y):
     x = key = 40
     for i, ((name, share), p) in enumerate(zip(rows, pct)):
         wide = room * share
-        out.append('<path d="M%.1f %dH%.1fL%.1f %dH%.1fZ" fill="%s"/>'
-                   % (x + slant, top, x + wide + slant, x + wide, top + high, x, tones[i]))
+        out.append('<path class="fl" style="animation-delay:%.2fs;animation-duration:%.2fs" d="M%.1f %dH%.1fL%.1f %dH%.1fZ" fill="%s"/>'
+                   % (.6 + (x - 40) / 800, .2 + share * .8, x + slant, top, x + wide + slant, x + wide, top + high, x, tones[i]))
         x += wide + gap
         value = "%d%%" % p if p else "<1%"
-        out.append('<path d="M%.1f %dh7l-3 8h-7z" fill="%s"/>'
+        out.append('<g class="in" style="animation-delay:%.2fs"><path d="M%.1f %dh7l-3 8h-7z" fill="%s"/>'
                    '<text x="%.1f" y="%d" font-size="13" fill="%s">%s<tspan dx="6" font-weight="600" fill="%s">%s'
-                   '</tspan></text>' % (key + 3, top + high + 17, tones[i], key + 16,
+                   '</tspan></text></g>' % (.8 + i * .18, key + 3, top + high + 17, tones[i], key + 16,
                                             top + high + 26, MUTED, esc(name), WHITE, esc(value)))
         key += len(name) * 7.1 + len(value) * 8 + 52
     return "".join(out)
@@ -442,14 +497,17 @@ def build_activity(d):
             sizes.update(_own_languages(repo))
     body, y, label = "", 0, []
     if any(d["hours"]):
-        body += '<g class="in">%s</g>' % _hours(d["hours"], y)
+        body += _hours(d["hours"], y)
         y += 200
         label.append("Commits by hour of the day")
     if sum(sizes.values()):
-        body += '<g class="in" style="animation-delay:.12s">%s</g>' % _languages(sizes, y)
+        body += _languages(sizes, y)
         y += 100
         label.append("Languages by share of code")
-    return _svg(-14, y + 20, ". ".join(label), "", body)
+    css = (".on{animation:on 1s linear both}@keyframes on{from{opacity:0}14%,to{opacity:1}}"
+           ".fl{transform-box:fill-box;transform-origin:0 50%;animation:fl .6s linear both}"
+           "@keyframes fl{from{transform:scaleX(0)}}")
+    return _svg(-14, y + 20, ". ".join(label), css, body)
 
 
 # ── stats ─────────────────────────────────────────────────────────────────────
@@ -475,7 +533,7 @@ def _icon(name, x, y, colour):
 
 
 def _fade(i, body):
-    return '<g class="in" style="animation-delay:%.2fs">%s</g>' % (.2 + i * .04, body)
+    return '<g class="in" style="animation-delay:%.2fs">%s</g>' % (.2 + i * .09, body)
 
 
 def _own_languages(repo):
