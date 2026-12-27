@@ -270,6 +270,18 @@ def _in(delay, body, how="in"):
     return '<g class="%s" style="animation-delay:%.2fs">%s</g>' % (how, delay, body)
 
 
+def _breeze(name, body, kind, values, times, begin, seconds):
+    """A drawing that moves for a moment and then rests. Every 12 seconds a breeze goes
+    down the page: the graph and the chime from 4 s, the clouds and the summit from 8 s,
+    the record from 12 s. So only one picture moves at a time, and a resting picture is
+    not redrawn. Visitors without animations get a still copy."""
+    ease = ";".join([".4 0 .6 1"] * (len(times) - 1))
+    return ('<defs><g id="%s">%s</g></defs><use class="still" href="#%s"/><g class="moving"><use href="#%s"/>'
+            '<animateTransform attributeName="transform" type="%s" begin="%s" dur="%ss" values="%s" keyTimes="%s" '
+            'calcMode="spline" keySplines="%s"/></g>'
+            % (name, body, name, name, kind, begin, seconds, ";".join(values), ";".join(map(str, times)), ease))
+
+
 def _svg(top, height, label, css, body):
     """The shared frame: embedded font, fade-in for text, and a still version
     for visitors who have animations turned off."""
@@ -280,7 +292,8 @@ def _svg(top, height, label, css, body):
         "text{font-family:SG,sans-serif}"
         ".in{animation:in .9s ease-out both}@keyframes in{from{opacity:.3}}"
         ".up{animation:up .9s cubic-bezier(.2,.7,.2,1) both}@keyframes up{from{opacity:.3;transform:translateY(8px)}}%s"
-        "@media (prefers-reduced-motion:reduce){*{animation:none!important}}"
+        ".still{display:none}@media (prefers-reduced-motion:reduce)"
+        "{*{animation:none!important}.moving{display:none}.still{display:inline}}"
         "</style>%s</svg>"
         % (top, W, height, W, height, esc(label), _embed("space-grotesk.woff2"), css, body))
 
@@ -325,12 +338,20 @@ FLOOR = _mix(WHITE, BG, .065)
 BODY = "#1b2028"
 
 
+def _chime():
+    """A wind chime hanging from the card. It sways when the light crosses the graph."""
+    return _in(.3, _breeze(
+        "chime", '<path d="M822 316.7V340" stroke="#8a8790" stroke-width="1.4"/>' + _picture("wind-chime.webp", 801.6, 338, 38, 93.7),
+        "rotate", ["%s 822 316" % a for a in (0, 5, -4, 2.6, -1.4, 0)], (0, .16, .4, .62, .82, 1), "light.begin", 3.8))
+
+
 def build_profile(d):
     """The opening, then six months as isometric blocks, one per day.
 
     The floor and its blocks come in together as one wave across the months, so
-    the graph is never empty. Browsers redraw the whole picture for every frame,
-    about 30 times a second, so the motion is short, in whole groups, then rests."""
+    the graph is never empty. After that a light crosses the tops, again and again.
+    Browsers redraw the whole picture for every frame, about 30 times a second, so
+    the light moves in whole diagonals and rests between two crossings."""
     end = max(d["days"])
     y, m = (end.year, end.month - 5) if end.month > 5 else (end.year - 1, end.month + 7)
     start = dt.date(y, m, 1)
@@ -353,6 +374,7 @@ def build_profile(d):
     floor, months = [], []
     last = max(c[0] + c[1] for c in cells) or 1
     wave = [[] for _ in range(last + 1)]                  # the blocks of every diagonal, back to front
+    lit = [["", ""] for _ in range(last + 1)]             # the tops the light touches: grey ones, pink ones
 
     def when(diagonal):
         return .3 + .6 * diagonal / last
@@ -382,6 +404,18 @@ def build_profile(d):
             _poly([(x - w, y - h), (x, y - h + q), (x, y + q), (x - w, y)]), _mix(BODY, BG, .6),
             _poly([(x, y - h + q), (x + w, y - h), (x + w, y), (x, y + q)]), _mix(BODY, BG, .9),
             _poly([(x, y - h - q), (x + w, y - h), (x, y - h + q), (x - w, y - h)]), tone))
+        lit[col + row][tone == 2] += _poly([(x, y - h - q), (x + w, y - h), (x, y - h + q), (x - w, y - h)])
+
+    # Every diagonal follows the first one, and the first starts again after a rest.
+    # Between crossings nothing changes, so nothing is redrawn.
+    for i, (grey, pink) in enumerate(lit):
+        begin = "4s;light.begin+12s" if not i else "light.begin+%.2fs" % (i * .07)
+        paths = "".join('<path d="%s" fill="%s"/>' % (tops, colour)
+                        for tops, colour in ((grey, WHITE), (pink, _mix(WHITE, ROSE, .55))) if tops)
+        if paths or not i:
+            wave[i].append('<g class="moving" opacity="0">%s<animate%s attributeName="opacity" begin="%s" dur="1s" '
+                           'values="0;.6;0" keyTimes="0;.35;1" calcMode="spline" keySplines=".4 0 .6 1;.3 0 .5 1"/></g>'
+                           % (paths, ' id="light"' if not i else "", begin))
 
     # One dark body for every block; only the top glows, from its middle outwards.
     tops = "".join('<radialGradient id="top%d"><stop offset="0" stop-color="%s"/><stop offset="1" stop-color="%s"/></radialGradient>'
@@ -393,8 +427,7 @@ def build_profile(d):
     return _svg(3, 677, label, "", "<defs>%s</defs>" % tops + _opening()
                 + "".join(_in(when(i * 3), '<path d="%s" fill="%s"/>' % ("".join(tiles), FLOOR)) for i, tiles in enumerate(floor))
                 + "".join(months)
-                + _in(.3, '<path d="M822 316.7V340" stroke="#8a8790" stroke-width="1.4"/>'       # hangs from the card
-                      + _picture("wind-chime.webp", 801.6, 338, 38, 93.7))
+                + _chime()
                 + (_hours_heading() if any(d.get("hours", ())) else "")
                 + "".join(_in(when(i), "".join(blocks), "up") for i, blocks in enumerate(wave) if blocks))
 
@@ -403,11 +436,56 @@ def build_profile(d):
 
 def _hours_heading():
     """Drawn into the graph's picture: the slanted graph leaves the corner above
-    the first hours empty, and this is where their heading fits, with a fox mask
-    over it. The month names never come lower than 8 px above the mask."""
-    return _in(.3, _picture("fox-mask.webp", 72, 515.9, 52, 78.1)
+    the first hours empty, and this is where their heading fits, with headphones
+    on it. The month names never come down that far."""
+    return _in(.3, _picture("headphones.webp", 62, 521, 70, 77.0)
                + _text(40, 616, 15, "Through the day", WHITE, 600)
                + _text(40, 634, 12, "Commits by hour, India time", DIM))
+
+
+# A cloud made of two circles on a bar with round ends, 100 wide, standing on y = 0.
+CLOUD = "M10 0A10 10 0 0 1 10 -20H18A15 15 0 0 1 41.67 -32.24A21 21 0 0 1 80.9 -20H90A10 10 0 0 1 90 0Z"
+
+
+def _clouds(at, peak_x):
+    """Clouds for the empty sky over the hours. at() gives points along the ridge.
+    Every place is tried from the widest cloud to the smallest; the one with the
+    most free sky under and beside it wins, until three are up or no gap is left.
+    Like the ridge, a cloud is one outline with fainter ones nested inside."""
+    top, clear, apart, out = 46, 27, 40, []
+
+    def ground(a, b):
+        """The highest point of the ridge between a and b."""
+        return min(y for x, y in at if a - 14 <= x <= b + 14)       # the breeze moves them by 8
+
+    for wide in (108, 84, 64, 54):                        # every cloud has its own size
+        tall = wide * .43
+        best = None
+        for x in range(52, 828 - wide, 4):
+            if any(x < b + apart and a < x + wide + apart for a, b, *_ in out) or x - 30 < peak_x < x + wide + 30:
+                continue
+            room = ground(x, x + wide) - clear - tall - top
+            if room < 0:
+                continue
+            beside = min([x - 40, 840 - x - wide, abs(x + wide / 2 - peak_x)]
+                         + [max(a - x - wide, x - b) for a, b, *_ in out])
+            score = min(room, 50) + min(beside, 90) * .5
+            if best is None or score > best[0]:
+                best = score, x, room
+        if best and len(out) < 3:
+            _, x, room = best
+            drop = min(room, 60) * (.45, .1, .7)[len(out)]          # not all at one height
+            out.append((x, x + wide, top + tall + drop, wide / 100))
+
+    def cloud(x, y, k, turned):
+        lines = "".join('<path transform="translate(%g 0) scale(%g)" d="%s" fill="%s" stroke="%s" stroke-width="%.2f"/>'
+                        % (50 - 50 * n, n, CLOUD, "url(#cloud)" if n == 1 else "none", _mix(WHITE, BG, tone), wide / k / n)
+                        for n, tone, wide in ((1, .66, 1.3), (.74, .34, 1), (.48, .24, 1))[:3 if k > .8 else 2])
+        return '<g transform="translate(%.1f %.1f) scale(%.2f %.2f)">%s</g>' % (x + 100 * k * turned, y, -k if turned else k, k, lines)
+
+    return _breeze("clouds", "".join(cloud(a, y, k, i % 2) for i, (a, _, y, k) in enumerate(out)),
+                   "translate", ("0", "8", "0"), (0, .45, 1), "8s;wind.begin+12s", 3.6).replace(
+                       "<animateTransform", '<animateTransform id="wind"') if out else ""
 
 
 def build_activity(d):
@@ -443,22 +521,38 @@ def build_activity(d):
             path += "C%.1f %.1f %.1f %.1f %.1f %.1f" % (x0 + third, y0 + m0 * third, x1 - third, y1 - m1 * third, x1, y1)
         return path
 
+    # The same line as points, to find out where the sky is empty.
+    sky = []
+    for (x0, v0), (x1, v1), m0, m1 in zip(points, points[1:], lean, lean[1:]):
+        for i in range(8):
+            t, wide = i / 8, x1 - x0
+            v = ((2 * t ** 3 - 3 * t * t + 1) * v0 + (t ** 3 - 2 * t * t + t) * wide * m0
+                 + (3 * t * t - 2 * t ** 3) * v1 + (t ** 3 - t * t) * wide * m1)
+            sky.append((x0 + wide * t, base - high * v))
+
     top, grey = centre(first), SHADES[1][1]
     body = ('<linearGradient id="ridge" gradientUnits="userSpaceOnUse" x1="%.0f" x2="%.0f" y1="0" y2="0">'
             '<stop offset="0" stop-color="%s"/><stop offset=".36" stop-color="%s"/><stop offset=".64" stop-color="%s"/>'
             '<stop offset="1" stop-color="%s"/></linearGradient><linearGradient id="hill" x1="0" x2="0" y1="0" y2="1">'
             '<stop offset="0" stop-color="#20242d"/><stop offset="1" stop-color="%s"/></linearGradient>'
             % (top - 70, top + 70, grey, ROSE, ROSE, grey, BG))
+    body += ('<linearGradient id="cloud" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="-36" y2="0"><stop offset="0" stop-color="%s"/>'
+             '<stop offset="1" stop-color="%s"/></linearGradient>' % ("#20242d", BG))
+    body += _in(.55, _clouds(sky, top))
     body += _in(.35, '<path d="%sV%dH%dZ" fill="url(#hill)"/>' % (ridge(1), base, left) + "".join(
         '<path d="%s" fill="none" stroke="%s"/>' % (ridge(i / lines), _mix(WHITE, BG, .12 + .36 * i / lines))
         for i in range(1, lines)))
     body += _in(.45, '<path d="%s" fill="none" stroke="url(#ridge)" stroke-width="2.2" stroke-linejoin="round"/>'
+                '<circle class="moving" cx="%.1f" cy="%d" r="4.5" fill="none" stroke="%s" stroke-width="1.2" opacity="0">'
+                '<animate id="ring" attributeName="r" begin="8s;ring.begin+12s" dur="1.8s" repeatCount="2" values="4.5;15"/>'
+                '<animate attributeName="opacity" begin="ring.begin" dur="1.8s" repeatCount="2" values=".9;0"/></circle>'
                 '<circle cx="%.1f" cy="%d" r="4.5" fill="%s" stroke="%s" stroke-width="2"/>'
-                % (ridge(1), top, base - high, ROSE, BG))
+                % (ridge(1), top, base - high, ROSE, top, base - high, ROSE, BG))
     named = {h for h in (0, 4, 8, 12, 16, 20, 23) if abs(h - first) > 1} | {first}
     body += _in(.5, "".join(_text(centre(h), base + 22, 12, clock(h), WHITE if h == first else DIM,
                                   600 if h == first else 400, "middle") for h in sorted(named)))
-    return _svg(40, 188, "Commits by hour of the day, most at %s" % clock(first), "", body)
+    return _svg(40, 188, "Commits by hour of the day, most at %s" % clock(first),
+                "", body)
 
 
 # ── languages, button and quote ───────────────────────────────────────────────
@@ -481,7 +575,8 @@ def _shares(sizes):
 
 
 def _record(cx, cy, rows, tones):
-    """A small vinyl record: every language has its share of each groove."""
+    """A small vinyl record: every language has its share of each groove. The grooves
+    keep still, as turning them makes their edges flicker; only a soft light goes round."""
     def dot(r, more):
         return '<circle cx="%d" cy="%d" r="%.2f" %s/>' % (cx, cy, r, more)
 
@@ -497,6 +592,11 @@ def _record(cx, cy, rows, tones):
             "M%sA%.2f %.2f 0 0 1 %sA%.2f %.2f 0 0 1 %s" % (at(r, a), r, r, at(r, (a + b) / 2), r, r, at(r, b))
             for r in (20.91, 26.93, 32.95, 38.98)), tone))
         start = end
+    shine = "".join('<path d="M%d %dL%sA41.5 41.5 0 0 1 %sZ"/>' % (cx, cy, at(41.5, side - a), at(41.5, side + a))
+                    for a in (.52, .42, .32, .22, .12) for side in (.8, .8 + math.pi))
+    out.append(_breeze("shine", '<g fill="#fff" fill-opacity=".055">%s</g>' % shine, "rotate",
+                       ("0 %d %d" % (cx, cy), "360 %d %d" % (cx, cy)), (0, 1), "12s;turn.begin+12s", 3.4).replace(
+                           "<animateTransform", '<animateTransform id="turn"'))
     return "".join(out) + dot(14.64, 'fill="%s"' % BODY) + dot(
         11.29, 'fill="none" stroke="%s" stroke-width="1.42"' % ROSE) + dot(2.51, 'fill="#e2e1e5"')
 
@@ -527,11 +627,12 @@ def build_languages(d):
                 + _text(431, 124, 14, "LinkedIn", WHITE, 600, "middle")
                 + '<path d="M471 123L479 115M472.5 115H479V121.5" fill="none" stroke="%s" stroke-width="1.8" '
                   'stroke-linecap="round" stroke-linejoin="round"/>' % ROSE)
-    body += _in(.5, _picture("straw-hat.webp", 661, 32.8, 112, 68.2)
+    body += _in(.5, _picture("straw-hat.webp", 653, 23.2, 128, 77.8)
                 + _text(604, 109, 14, "It\u2019s not about whether I can or not.")
                 + _text(604, 133, 14, "I\u2019m gonna do it because I want to.", WHITE, 600))
     return _svg(-8, 184, "Languages by share of code. Let\u2019s build something: LinkedIn. "
-                "It\u2019s not about whether I can or not. I\u2019m gonna do it because I want to.", "", body)
+                "It\u2019s not about whether I can or not. I\u2019m gonna do it because I want to.",
+                "", body)
 
 
 # ── stats ─────────────────────────────────────────────────────────────────────
