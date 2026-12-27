@@ -259,11 +259,9 @@ def _poly(points):
 
 
 def _in(delay, body, how="in"):
-    """Everything on the page arrives once, and nothing is there before the rest:
-    "in" fades, for thin lines and text; "up" also rises a little, for solid shapes.
-
-    Both start from almost clear, not fully clear: browsers skip what is fully clear,
-    and would then unpack the pictures and prepare the shapes in the middle of the motion."""
+    """Everything on the page starts dimmed and brightens once, from top to bottom,
+    so the page is never empty while it loads: "in" only brightens, for thin lines
+    and text; "up" also rises a little, for solid shapes."""
     return '<g class="%s" style="animation-delay:%.2fs">%s</g>' % (how, delay, body)
 
 
@@ -275,8 +273,8 @@ def _svg(top, height, label, css, body):
         'role="img" aria-label="%s"><style>'
         "@font-face{font-family:SG;font-weight:300 700;src:url(data:font/woff2;base64,%s) format('woff2')}"
         "text{font-family:SG,sans-serif}"
-        ".in{animation:in .9s ease-out both}@keyframes in{from{opacity:.003}}"
-        ".up{animation:up .9s cubic-bezier(.2,.7,.2,1) both}@keyframes up{from{opacity:.003;transform:translateY(18px)}}%s"
+        ".in{animation:in .9s ease-out both}@keyframes in{from{opacity:.3}}"
+        ".up{animation:up .9s cubic-bezier(.2,.7,.2,1) both}@keyframes up{from{opacity:.3;transform:translateY(8px)}}%s"
         "@media (prefers-reduced-motion:reduce){*{animation:none!important}}"
         "</style>%s</svg>"
         % (top, W, height, W, height, esc(label), _embed("space-grotesk.woff2"), css, body))
@@ -290,29 +288,29 @@ def _opening():
     both share one picture. The letters are outlines of the page's own font
     (parts/name-letters.svg); the lines behind them are a picture.
 
-    The card and the figure fade in, and the letters rise into place one after another."""
+    The letters brighten one after another. A dark shape under the figure keeps
+    the name from showing through while the figure itself is still dimmed."""
     def line(y, size, weight, colour, delay, s):
         return ('<text class="in" style="animation-delay:%.2fs" x="40" y="%d" font-size="%s" font-weight="%d" '
                 'fill="%s" letter-spacing=".2">%s</text>' % (delay, y, size, weight, colour, s))
     letters = re.search(r"<svg[^>]*>(.*)</svg>", (PARTS / "name-letters.svg").read_text(encoding="utf8"), re.S)[1]
-    # The figure is solid by .85 s, before the first letter that passes behind it
-    # (the fifth) arrives; a figure still fading would let the name show through.
     order = iter(range(7, -1, -1))                        # drawn right to left, arriving left to right
     letters = re.sub(r'<g><g (transform="[^"]*")>(.*?)</g></g>',
-                     lambda m: _in(.7 + next(order) * .05, "<g %s>%s</g>" % (m[1], m[2]), "up"), letters)
+                     lambda m: _in(.2 + next(order) * .05, "<g %s>%s</g>" % (m[1], m[2]), "up"), letters)
 
     return (
         '<clipPath id="card"><rect x="1" y="70" width="878" height="246" rx="16"/></clipPath>'
         '<g clip-path="url(#card)">%s%s</g>%s'
-        % (_in(.45, '<image y="70" width="880" height="246" href="data:image/webp;base64,%s"/>' % _embed("name-lines.webp")),
+        % (_in(.1, '<image y="70" width="880" height="246" href="data:image/webp;base64,%s"/>' % _embed("name-lines.webp")),
            letters,
-           '<rect class="in" style="animation-delay:.45s" x="1" y="70" width="878" height="246" rx="16" fill="none" '
-           'stroke="%s" stroke-width="1.4"/><image class="in" style="animation-duration:.4s;animation-delay:.45s" '
+           '<rect class="in" style="animation-delay:.1s" x="1" y="70" width="878" height="246" rx="16" fill="none" '
+           'stroke="%s" stroke-width="1.4"/><image x="458.9" y="-20.5" width="326.9" height="490.3" '
+           'href="data:image/webp;base64,%s"/><image class="in" style="animation-delay:.1s" '
            'x="458.9" y="-20.5" width="326.9" height="490.3" href="data:image/webp;base64,%s"/>'
-           % (LINE, _embed("opening-figure.webp")))
-        + line(266, 20, 500, WHITE, .95, 'ML Engineer<tspan dx="10" fill="%s">\u00b7</tspan>'
+           % (LINE, _embed("opening-shade.webp"), _embed("opening-figure.webp")))
+        + line(266, 20, 500, WHITE, .45, 'ML Engineer<tspan dx="10" fill="%s">\u00b7</tspan>'
                '<tspan dx="10">Creative Developer</tspan>' % DIM)
-        + line(293, 15, 400, MUTED, 1.05, "Bengaluru, India"))
+        + line(293, 15, 400, MUTED, .5, "Bengaluru, India"))
 
 
 # Block colour by contributions that day: two greys, the page's pink
@@ -352,7 +350,7 @@ def build_profile(d):
     wave = [[] for _ in range(last + 1)]                  # the blocks of every diagonal, back to front
 
     def when(diagonal):
-        return .45 + .6 * diagonal / last
+        return .3 + .6 * diagonal / last
 
     for col, row, day, _ in cells:
         x, y = centre(col, row)
@@ -409,7 +407,7 @@ def _hours(hours, y):
         return "%d %s" % ((h - 1) % 12 + 1, "am" if h < 12 else "pm")
 
     named = {h for h in (0, 4, 8, 12, 16, 20, 23) if abs(h - first) > 1} | {first}
-    out = [_in(.6, _text(40, y + 22, 17, "Through the day", WHITE, 600)
+    out = [_in(.3, _text(40, y + 22, 17, "Through the day", WHITE, 600)
                + _text(40, y + 42, 13, "Each block is %s, India time"
                        % ("one commit" if per == 1 else "%d commits" % per), DIM))]
     for h, n in enumerate(hours):                         # one hour after another, with its label
@@ -422,7 +420,7 @@ def _hours(hours, y):
             hour += _text(centre(h), base + 20, 12, clock(h), WHITE if h == first else DIM,
                           600 if h == first else 400, "middle")
         if hour:
-            out.append(_in(.65 + h * .02, hour))
+            out.append(_in(.35 + h * .02, hour))
     return "".join(out)
 
 
@@ -442,17 +440,17 @@ def _languages(sizes, y):
     tones = [SHADES[1][1], SHADES[0][1], _mix(WHITE, BG, .19), _mix(WHITE, BG, .11)]
     top, high, slant, gap = y + 58, 10, 4, 3
     room = 800 - slant - gap * (len(rows) - 1)
-    out = [_in(.75, _text(40, y + 20, 17, "Languages", WHITE, 600) + _text(40, y + 40, 13, "Share of the code", DIM))]
+    out = [_in(.45, _text(40, y + 20, 17, "Languages", WHITE, 600) + _text(40, y + 40, 13, "Share of the code", DIM))]
     x = key = 40
     for i, ((name, share), p) in enumerate(zip(rows, pct)):
         wide = room * share
         out.append('<path class="in" style="animation-delay:%.2fs" d="M%.1f %dH%.1fL%.1f %dH%.1fZ" fill="%s"/>'
-                   % (.85 + i * .06, x + slant, top, x + wide + slant, x + wide, top + high, x, tones[i]))
+                   % (.5 + i * .06, x + slant, top, x + wide + slant, x + wide, top + high, x, tones[i]))
         x += wide + gap
         value = "%d%%" % p if p else "<1%"
         out.append('<g class="in" style="animation-delay:%.2fs"><path d="M%.1f %dh7l-3 8h-7z" fill="%s"/>'
                    '<text x="%.1f" y="%d" font-size="13" fill="%s">%s<tspan dx="6" font-weight="600" fill="%s">%s'
-                   '</tspan></text></g>' % (.85 + i * .06, key + 3, top + high + 17, tones[i], key + 16,
+                   '</tspan></text></g>' % (.5 + i * .06, key + 3, top + high + 17, tones[i], key + 16,
                                             top + high + 26, MUTED, esc(name), WHITE, esc(value)))
         key += len(name) * 7.1 + len(value) * 8 + 52
     return "".join(out)
@@ -499,7 +497,7 @@ def _icon(name, x, y, colour):
 
 
 def _fade(i, body):
-    return _in(.75 + i * .03, body)
+    return _in(.4 + i * .03, body)
 
 
 def _own_languages(repo):
@@ -575,7 +573,7 @@ def build_stats(d):
             o.append(_fade(i * 2 + 1, '<path d="M%d %d H840" stroke="%s"/>' % (x + 20, y + 33, LINE)))
 
     # The picture itself fades out at the waist, so it needs no box or mask.
-    o.append(_in(.75, '<image x="328.4" y="%.1f" width="220.8" height="399.6" href="data:image/webp;base64,%s"/>'
+    o.append(_in(.4, '<image x="328.4" y="%.1f" width="220.8" height="399.6" href="data:image/webp;base64,%s"/>'
              % (base + 24 - 399.6, _embed("figure.webp"))))
     return _svg(6, 438, "GitHub stats, streaks and recently pushed repositories", "", "".join(o))
 
