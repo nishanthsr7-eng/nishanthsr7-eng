@@ -44,7 +44,7 @@ jobs:
 
           files = sorted(pathlib.Path("dist").glob("*.svg"))
           names = [f.name for f in files]
-          assert names == ["activity.svg", "profile.svg", "stats.svg"], "unexpected files: %s" % names
+          assert names == ["activity.svg", "languages.svg", "profile.svg", "stats.svg"], "unexpected files: %s" % names
 
           headers = {"Authorization": "Bearer " + os.environ["GH_TOKEN"],
                      "Accept": "application/vnd.github+json",

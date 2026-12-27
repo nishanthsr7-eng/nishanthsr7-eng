@@ -1,9 +1,10 @@
-"""Builds the three panels of the profile README that change every day.
+"""Builds the four pictures of the profile README that change every day.
 
     python .github/scripts/build_panels.py --out dist
 
     profile.svg         the name card, with the last six months under it
-    activity.svg        commits by hour of the day, and languages by share of code
+    activity.svg        commits by hour of the day
+    languages.svg       languages by share of code, the LinkedIn button and the quote
     stats.svg           account stats, streaks and recently pushed repositories
 
 With METRICS_TOKEN set it reads GitHub's GraphQL API, plus one REST call per
@@ -11,9 +12,8 @@ repository for traffic views. Without one it falls back to the public REST API
 and the public contributions page, which is enough to work on the design; the
 release and view counts need the token and are left out without it.
 
-The other cards (quote, lets-build) never change, so they are plain files in
-assets/. The font and pictures in parts/ are embedded into the SVGs,
-because an SVG shown through an <img> tag cannot load anything from outside.
+The font and pictures in parts/ are embedded into the SVGs, because an SVG shown
+through an <img> tag cannot load anything from outside.
 """
 
 import argparse
@@ -243,6 +243,11 @@ def _embed(name):
     return base64.b64encode((PARTS / name).read_bytes()).decode()
 
 
+def _picture(name, x, y, width, height):
+    return ('<image x="%.1f" y="%.1f" width="%.1f" height="%.1f" href="data:image/webp;base64,%s"/>'
+            % (x, y, width, height, _embed(name)))
+
+
 def _mix(a, b, t):
     """t of colour a over (1 - t) of colour b, as a solid hex."""
     return "#%02x%02x%02x" % tuple(
@@ -385,93 +390,148 @@ def build_profile(d):
     label = "%d contributions in the last 6 months, on %d days" % (
         sum(c[3] for c in cells), sum(1 for c in cells if c[3]))
     label = "Nishanth S, ML Engineer and Creative Developer, Bengaluru, India. " + label
-    return _svg(3, 695, label, "", "<defs>%s</defs>" % tops + _opening()
+    return _svg(3, 677, label, "", "<defs>%s</defs>" % tops + _opening()
                 + "".join(_in(when(i * 3), '<path d="%s" fill="%s"/>' % ("".join(tiles), FLOOR)) for i, tiles in enumerate(floor))
                 + "".join(months)
+                + _in(.3, '<path d="M822 316.7V340" stroke="#8a8790" stroke-width="1.4"/>'       # hangs from the card
+                      + _picture("wind-chime.webp", 801.6, 338, 38, 93.7))
+                + (_hours_heading() if any(d.get("hours", ())) else "")
                 + "".join(_in(when(i), "".join(blocks), "up") for i, blocks in enumerate(wave) if blocks))
 
 
-# ── hours and languages ───────────────────────────────────────────────────────
+# ── hours ─────────────────────────────────────────────────────────────────────
 
-def _hours(hours, y):
-    """A stack of small slanted blocks for every hour. One block is one commit,
-    until the busiest hour has more than fit; then one block stands for several."""
-    peak, most = max(hours), 23
-    per = -(-peak // most)
-    base, step, wide, first = y + 158, 4.6, 24, hours.index(peak)
+def _hours_heading():
+    """Drawn into the graph's picture: the slanted graph leaves the corner above
+    the first hours empty, and this is where their heading fits, with a fox mask
+    over it. The month names never come lower than 8 px above the mask."""
+    return _in(.3, _picture("fox-mask.webp", 72, 515.9, 52, 78.1)
+               + _text(40, 616, 15, "Through the day", WHITE, 600)
+               + _text(40, 634, 12, "Commits by hour, India time", DIM))
+
+
+def build_activity(d):
+    """Commits by hour of the day as a mountain drawn in ink lines, pink around
+    its summit, the busiest hour."""
+    hours = d["hours"]
+    if not any(hours):
+        return _svg(40, 2, "", "", "")
+    peak = max(hours)
+    first, left, right, base, high, lines = hours.index(peak), 40, 840, 196, 138, 15
+    step = (right - left) / 24
 
     def centre(h):
-        return 40 + 800 / 24 * (h + .5)
+        return left + step * (h + .5)
 
     def clock(h):
         return "%d %s" % ((h - 1) % 12 + 1, "am" if h < 12 else "pm")
 
+    points = ([(left, hours[0] / peak * .9)] + [(centre(h), n / peak) for h, n in enumerate(hours)]
+              + [(right, hours[-1] / peak * .9)])
+    # The slope at every point is chosen so that the smooth line never rises above
+    # the busiest hour or dips below an empty one.
+    slope = [(b[1] - a[1]) / (b[0] - a[0]) for a, b in zip(points, points[1:])]
+    lean = [0] + [2 * a * b / (a + b) if a * b > 0 else 0 for a, b in zip(slope, slope[1:])] + [0]
+
+    def ridge(k):
+        """The outline at k of its height."""
+        at = [(x, base - v * high * k) for x, v in points]
+        to = [-v * high * k for v in lean]
+        path = "M%.1f %.1f" % at[0]
+        for (x0, y0), (x1, y1), m0, m1 in zip(at, at[1:], to, to[1:]):
+            third = (x1 - x0) / 3
+            path += "C%.1f %.1f %.1f %.1f %.1f %.1f" % (x0 + third, y0 + m0 * third, x1 - third, y1 - m1 * third, x1, y1)
+        return path
+
+    top, grey = centre(first), SHADES[1][1]
+    body = ('<linearGradient id="ridge" gradientUnits="userSpaceOnUse" x1="%.0f" x2="%.0f" y1="0" y2="0">'
+            '<stop offset="0" stop-color="%s"/><stop offset=".36" stop-color="%s"/><stop offset=".64" stop-color="%s"/>'
+            '<stop offset="1" stop-color="%s"/></linearGradient><linearGradient id="hill" x1="0" x2="0" y1="0" y2="1">'
+            '<stop offset="0" stop-color="#20242d"/><stop offset="1" stop-color="%s"/></linearGradient>'
+            % (top - 70, top + 70, grey, ROSE, ROSE, grey, BG))
+    body += _in(.35, '<path d="%sV%dH%dZ" fill="url(#hill)"/>' % (ridge(1), base, left) + "".join(
+        '<path d="%s" fill="none" stroke="%s"/>' % (ridge(i / lines), _mix(WHITE, BG, .12 + .36 * i / lines))
+        for i in range(1, lines)))
+    body += _in(.45, '<path d="%s" fill="none" stroke="url(#ridge)" stroke-width="2.2" stroke-linejoin="round"/>'
+                '<circle cx="%.1f" cy="%d" r="4.5" fill="%s" stroke="%s" stroke-width="2"/>'
+                % (ridge(1), top, base - high, ROSE, BG))
     named = {h for h in (0, 4, 8, 12, 16, 20, 23) if abs(h - first) > 1} | {first}
-    out = [_in(.3, _text(40, y + 22, 17, "Through the day", WHITE, 600)
-               + _text(40, y + 42, 13, "Each block is %s, India time"
-                       % ("one commit" if per == 1 else "%d commits" % per), DIM))]
-    for h, n in enumerate(hours):                         # one hour after another, with its label
-        x = centre(h) - wide / 2
-        colour = ROSE if n == peak else SHADES[1][1] if n >= peak / 2 else SHADES[0][1]
-        hour = '<path d="%s" fill="%s"/>' % ("".join(
-            "M%.1f %.1fh%dl-1 %.1fh-%dz" % (x + 1, base - (i + 1) * step + 1.2, wide, step - 1.2, wide)
-            for i in range(-(-n // per))), colour) if n else ""
-        if h in named:
-            hour += _text(centre(h), base + 20, 12, clock(h), WHITE if h == first else DIM,
-                          600 if h == first else 400, "middle")
-        if hour:
-            out.append(_in(.35 + h * .02, hour))
-    return "".join(out)
+    body += _in(.5, "".join(_text(centre(h), base + 22, 12, clock(h), WHITE if h == first else DIM,
+                                  600 if h == first else 400, "middle") for h in sorted(named)))
+    return _svg(40, 188, "Commits by hour of the day, most at %s" % clock(first), "", body)
 
 
-def _languages(sizes, y):
-    """One thin slanted bar split by share of the code, and a key under it. Up to
-    three languages with at least 3% each; the rest is one part called Other."""
+# ── languages, button and quote ───────────────────────────────────────────────
+
+def _shares(sizes):
+    """Up to three languages with at least 3% each, the rest as Other, in whole
+    percentages that add up to 100."""
     total = sum(sizes.values())
+    if not total:
+        return []
     rows = [(name, n / total) for name, n in sizes.most_common(3) if n / total >= .03]
     rest = 1 - sum(share for _, share in rows)
     if rest > .004:
         rows.append(("Other", rest))
-    raw = [100 * share for _, share in rows]              # whole percentages that add up to 100
+    raw = [100 * share for _, share in rows]
     pct = [int(v) for v in raw]
     for i in sorted(range(len(raw)), key=lambda i: pct[i] - raw[i])[:100 - sum(pct)]:
         pct[i] += 1
-
-    tones = [SHADES[1][1], SHADES[0][1], _mix(WHITE, BG, .19), _mix(WHITE, BG, .11)]
-    top, high, slant, gap = y + 58, 10, 4, 3
-    room = 800 - slant - gap * (len(rows) - 1)
-    out = [_in(.45, _text(40, y + 20, 17, "Languages", WHITE, 600) + _text(40, y + 40, 13, "Share of the code", DIM))]
-    x = key = 40
-    for i, ((name, share), p) in enumerate(zip(rows, pct)):
-        wide = room * share
-        out.append('<path class="in" style="animation-delay:%.2fs" d="M%.1f %dH%.1fL%.1f %dH%.1fZ" fill="%s"/>'
-                   % (.5 + i * .06, x + slant, top, x + wide + slant, x + wide, top + high, x, tones[i]))
-        x += wide + gap
-        value = "%d%%" % p if p else "<1%"
-        out.append('<g class="in" style="animation-delay:%.2fs"><path d="M%.1f %dh7l-3 8h-7z" fill="%s"/>'
-                   '<text x="%.1f" y="%d" font-size="13" fill="%s">%s<tspan dx="6" font-weight="600" fill="%s">%s'
-                   '</tspan></text></g>' % (.5 + i * .06, key + 3, top + high + 17, tones[i], key + 16,
-                                            top + high + 26, MUTED, esc(name), WHITE, esc(value)))
-        key += len(name) * 7.1 + len(value) * 8 + 52
-    return "".join(out)
+    return [(name, p) for (name, _), p in zip(rows, pct)]
 
 
-def build_activity(d):
-    """Commits by hour of the day, then languages. A part without data is left out."""
+def _record(cx, cy, rows, tones):
+    """A small vinyl record: every language has its share of each groove."""
+    def dot(r, more):
+        return '<circle cx="%d" cy="%d" r="%.2f" %s/>' % (cx, cy, r, more)
+
+    def at(r, turn):
+        return "%.2f %.2f" % (cx + r * math.sin(turn), cy - r * math.cos(turn))
+
+    out, start = [dot(46, 'fill="#e2e1e5"'), dot(44.54, 'fill="#050608"')], 0
+    gap = .09 if len(rows) > 1 else 0
+    for (_, p), tone in zip(rows, tones):
+        end = start + 2 * math.pi * p / 100
+        a, b = start + gap / 2, max(start + gap / 2 + .012, end - gap / 2)
+        out.append('<path d="%s" fill="none" stroke="%s" stroke-width="2.51"/>' % ("".join(
+            "M%sA%.2f %.2f 0 0 1 %sA%.2f %.2f 0 0 1 %s" % (at(r, a), r, r, at(r, (a + b) / 2), r, r, at(r, b))
+            for r in (20.91, 26.93, 32.95, 38.98)), tone))
+        start = end
+    return "".join(out) + dot(14.64, 'fill="%s"' % BODY) + dot(
+        11.29, 'fill="none" stroke="%s" stroke-width="1.42"' % ROSE) + dot(2.51, 'fill="#e2e1e5"')
+
+
+def build_languages(d):
+    """One row in the columns of the stats below it: languages, the LinkedIn
+    button over the figure's fingertip, and the quote. The whole picture is a
+    link in the README. Without languages, that part is left out."""
     sizes = collections.Counter()
     for repo in d["repos"]:
         if not repo["private"]:
             sizes.update(_own_languages(repo))
-    body, y, label = "", 0, []
-    if any(d["hours"]):
-        body += _hours(d["hours"], y)
-        y += 200
-        label.append("Commits by hour of the day")
-    if sum(sizes.values()):
-        body += _languages(sizes, y)
-        y += 100
-        label.append("Languages by share of code")
-    return _svg(-14, y + 20, ". ".join(label), "", body)
+    rows = _shares(sizes)
+    tones = [_mix(WHITE, BG, t) for t in (.78, .44, .27, .17)]
+    body = ""
+    if rows:
+        body += _in(.4, _text(40, 32, 15, "Languages", WHITE, 600) + _record(86, 108, rows, tones))
+        key = ""
+        for i, ((name, p), tone) in enumerate(zip(rows, tones)):
+            y = 112.6 + (i - (len(rows) - 1) / 2) * 25
+            name = {"Jupyter Notebook": "Jupyter"}.get(name, name)
+            name = name if len(name) <= 10 else name[:9] + "\u2026"     # as wide as the column allows
+            key += ('<circle cx="180" cy="%.1f" r="3.5" fill="%s"/>' % (y - 4.4, tone) + _text(198, y, 13, name)
+                    + _text(298, y, 13, "%d%%" % p if p else "<1%", WHITE, 500, "end"))
+        body += _in(.45, key)
+    body += _in(.45, _text(440, 82, 18, "Let\u2019s build something", WHITE, 600, "middle")
+                + '<rect x="376" y="100" width="128" height="38" rx="10" fill="none" stroke="#4a4f58" stroke-width="1.3"/>'
+                + _text(431, 124, 14, "LinkedIn", WHITE, 600, "middle")
+                + '<path d="M471 123L479 115M472.5 115H479V121.5" fill="none" stroke="%s" stroke-width="1.8" '
+                  'stroke-linecap="round" stroke-linejoin="round"/>' % ROSE)
+    body += _in(.5, _picture("straw-hat.webp", 661, 32.8, 112, 68.2)
+                + _text(604, 109, 14, "It\u2019s not about whether I can or not.")
+                + _text(604, 133, 14, "I\u2019m gonna do it because I want to.", WHITE, 600))
+    return _svg(-8, 184, "Languages by share of code. Let\u2019s build something: LinkedIn. "
+                "It\u2019s not about whether I can or not. I\u2019m gonna do it because I want to.", "", body)
 
 
 # ── stats ─────────────────────────────────────────────────────────────────────
@@ -527,7 +587,7 @@ def _plural(n, one, many=None):
 def build_stats(d):
     """Numbers on the left, recent repositories on the right, and the figure
     between them, pointing up. No panels: everything sits on the page itself."""
-    top, base = 84, 412
+    top = 24
     o = []
 
     def grid(rows, y0, delay, accent=None):
@@ -535,7 +595,7 @@ def build_stats(d):
             x, y = (40, 172)[i % 2], y0 + (i // 2) * 42
             hot = i == accent
             o.append(_fade(i + delay, _icon(icon, x, y - 10, ROSE if hot else MUTED)
-                           + _text(x + 26, y + 2, 17, value, ROSE if hot else WHITE, 600)
+                           + _text(x + 26, y + 2, 15, value, ROSE if hot else WHITE, 600)
                            + _text(x + 26, y + 17, 12, label, DIM)))
 
     n = len(d["repos"])
@@ -545,14 +605,14 @@ def build_stats(d):
             ("pulse", d["total"], "contributions"),
             ("calendar", d["created"][:4], "joined"),
             ("eye", d["views"], "views, 14 days")]
-    o.append(_fade(0, _text(40, top + 33, 17, "Stats", WHITE, 600)))
+    o.append(_fade(0, _text(40, top + 33, 15, "Stats", WHITE, 600)))
     grid([(i, "{:,}".format(v) if isinstance(v, int) else v, label)
           for i, v, label in rows if v is not None], top + 65, 0)
 
     def days(k):
         return "%d %s" % (k, _plural(k, "day"))
     o.append(_fade(5, '<path d="M40 %d H298" stroke="%s"/>' % (top + 185, LINE)
-                   + _text(40, top + 214, 17, "Streaks", WHITE, 600)))
+                   + _text(40, top + 214, 15, "Streaks", WHITE, 600)))
     grid([("flame", days(d["streak_best"]), "best"), ("pulse", days(d["streak_now"]), "current"),
           ("calendar", d["active_days"], "active days"), ("star", d["best_day"], "most in a day")],
          top + 246, 6, accent=0)
@@ -562,20 +622,20 @@ def build_stats(d):
                      and r["name"].lower() != USER.lower()),
                     key=lambda r: r["pushed"], reverse=True)[:5]
     x = 604
-    o.append(_fade(0, _text(x, top + 33, 17, "Recently pushed", WHITE, 600)))
+    o.append(_fade(0, _text(x, top + 33, 15, "Recently pushed", WHITE, 600)))
     for i, r in enumerate(recent):
         y = top + 65 + i * 56
         name = r["name"] if len(r["name"]) <= 27 else r["name"][:26] + "\u2026"
         meta = " \u00b7 ".join(t for t in (_main_language(r), _ago(r["pushed"])) if t)
         o.append(_fade(i * 2 + 1, '<circle cx="%d" cy="%d" r="4" fill="%s"/>' % (x + 4, y - 5, SHADES[0][1] if i else ROSE)
-                       + _text(x + 20, y, 15, name, WHITE, 500) + _text(x + 20, y + 18, 12, meta, DIM)))
+                       + _text(x + 20, y, 14, name, WHITE, 500) + _text(x + 20, y + 18, 12, meta, DIM)))
         if i < len(recent) - 1:
             o.append(_fade(i * 2 + 1, '<path d="M%d %d H840" stroke="%s"/>' % (x + 20, y + 33, LINE)))
 
     # The picture itself fades out at the waist, so it needs no box or mask.
-    o.append(_in(.4, '<image x="328.4" y="%.1f" width="220.8" height="399.6" href="data:image/webp;base64,%s"/>'
-             % (base + 24 - 399.6, _embed("figure.webp"))))
-    return _svg(6, 438, "GitHub stats, streaks and recently pushed repositories", "", "".join(o))
+    # Its fingertip is on the middle of the page, right under the button.
+    o.append(_in(.4, _picture("figure.webp", 355.7, 4, 205.5, 372)))
+    return _svg(0, 366, "GitHub stats, streaks and recently pushed repositories", "", "".join(o))
 
 
 # ── main ──────────────────────────────────────────────────────────────────────
@@ -591,7 +651,8 @@ def main():
 
     out = pathlib.Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    for name, build in (("profile", build_profile), ("activity", build_activity), ("stats", build_stats)):
+    for name, build in (("profile", build_profile), ("activity", build_activity),
+                        ("languages", build_languages), ("stats", build_stats)):
         p = out / (name + ".svg")
         p.write_text(build(d), encoding="utf8")
         print("  %-22s %7d bytes" % (p.name, p.stat().st_size))
